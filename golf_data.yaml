@@ -1,0 +1,8 @@
+# YOLO dataset config (reference copy).
+# The authoritative copy is generated inside Colab by golf_ball_train_colab.py,
+# which rewrites `path` to the split directory it creates on the Colab machine.
+path: /content/golf_ball_work/split
+train: images/train
+val: images/val
+names:
+  0: golf_ball

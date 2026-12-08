@@ -1,0 +1,31 @@
+# Build artifacts
+build/
+*.o
+*.so
+golf_ball_tracker
+
+# Models / large binaries
+*.hef
+*.pt
+*.onnx
+*.har
+
+# Datasets & calibration
+Data/
+*.zip
+compile/calib_images/
+
+# Hailo installers (large; downloaded per-machine from the Developer Zone)
+Hailo Components/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Editor / OS
+.vscode/
+.idea/
+*.swp
+.DS_Store
