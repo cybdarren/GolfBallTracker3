@@ -170,7 +170,13 @@ Zip the two folders into **`Golf_Ball_Small.zip`** so it unpacks to
 1. **Runtime → Change runtime type → T4 GPU**.
 2. Upload `Golf_Ball_Small.zip` to the **root of your Google Drive**.
 3. Upload `training/golf_ball_train_colab.py` via the Colab Files panel.
-4. Run:
+4. **Mount Drive first, in its own cell** — `drive.mount()` only works from an
+   interactive cell, not from inside `!python ...`:
+   ```python
+   from google.colab import drive
+   drive.mount('/content/drive')
+   ```
+5. Then run:
    ```python
    !python golf_ball_train_colab.py
    ```

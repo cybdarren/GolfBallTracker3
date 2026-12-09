@@ -45,13 +45,35 @@ ONNX_OPSET   = 11    # DFC-friendly opset
 # ============================================================
 
 
+def drive_mounted() -> bool:
+    """True if Drive is mounted AND populated (an empty /content/drive doesn't count)."""
+    mydrive = Path("/content/drive/MyDrive")
+    return mydrive.exists() and any(mydrive.iterdir())
+
+
 def setup_dataset():
-    from google.colab import drive
-    if not Path("/content/drive/MyDrive").exists():
-        print("Mounting Google Drive...")
-        drive.mount("/content/drive")
-    else:
+    if drive_mounted():
         print("Google Drive already mounted.")
+    else:
+        # drive.mount() only works from an interactive notebook cell. When this
+        # file is launched with `!python golf_ball_train_colab.py` there is no
+        # IPython kernel, so the mount fails with a confusing AttributeError.
+        print("Mounting Google Drive...")
+        try:
+            from google.colab import drive
+            drive.mount("/content/drive")
+        except Exception as e:  # noqa: BLE001 - want a clear message for any failure
+            raise SystemExit(
+                "\nCould not mount Google Drive automatically.\n"
+                f"  ({type(e).__name__}: {e})\n\n"
+                "This happens when the script is launched with "
+                "`!python golf_ball_train_colab.py`, because drive.mount() needs an\n"
+                "interactive notebook cell. Fix: run this in a cell FIRST, then run "
+                "the script:\n\n"
+                "    from google.colab import drive\n"
+                "    drive.mount('/content/drive')\n\n"
+                "Then re-run:  !python golf_ball_train_colab.py\n"
+            )
 
     if not Path(DRIVE_ZIP).exists():
         raise SystemExit(
@@ -226,8 +248,12 @@ if __name__ == "__main__":
 # 2. Upload Golf_Ball_Small.zip to the root of your Google Drive. The zip must
 #    unpack to Golf_Ball_Small/{Annotations,JPEGImages}.
 # 3. Upload this script (training/golf_ball_train_colab.py) via the Files panel.
-# 4. Run:  !python golf_ball_train_colab.py
-# 5. The script mounts Drive and copies best.pt + best.onnx + golf_data.yaml to
+# 4. Mount Drive FIRST, in its own cell (drive.mount only works in a cell, not
+#    inside `!python ...`):
+#        from google.colab import drive
+#        drive.mount('/content/drive')
+# 5. Then run:  !python golf_ball_train_colab.py
+# 6. The script copies best.pt + best.onnx + golf_data.yaml to
 #    /content/drive/MyDrive/golf_ball_trained/ when training finishes.
-# 6. Download best.onnx (and golf_data.yaml) for the DFC compile step.
+# 7. Download best.onnx (and golf_data.yaml) for the DFC compile step.
 # ============================================================
