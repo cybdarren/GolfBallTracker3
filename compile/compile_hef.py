@@ -117,15 +117,27 @@ def build_nms_config(har_names, classes: int, score_th: float, iou_th: float):
     }
 
 
-def build_alls(nms_json: Path, har_names) -> str:
+def build_alls(nms_json: Path, har_names, calibset_size: int, bias_correction: bool) -> str:
     """Model script: raw uint8 0-255 normalised on-chip; sigmoid re-added on the
     three class convs (the ONNX was cut before the Detect sigmoid); YOLOv8 NMS.
-    change_output_activation uses the SHORT layer name (no network prefix)."""
+    change_output_activation uses the SHORT layer name (no network prefix).
+
+    Without a CUDA GPU the DFC drops to optimization level 0 (statistics only,
+    64 calib images, NO bias correction) - which badly hurts INT8 detection
+    accuracy. Iterative Bias Correction (IBC) runs on CPU, so we enable it
+    explicitly and widen the calibration set; only fine-tuning/AdaRound (levels
+    3-4) truly need a GPU."""
     cls_short = [har_names[1].split("/", 1)[-1],   # cls8
                  har_names[3].split("/", 1)[-1],   # cls16
                  har_names[5].split("/", 1)[-1]]   # cls32
     lines = ["normalization1 = normalization([0.0, 0.0, 0.0], [255.0, 255.0, 255.0])"]
     lines += [f"change_output_activation({name}, sigmoid)" for name in cls_short]
+    # Use more calibration images for better INT8 range estimation (CPU-friendly).
+    lines.append(f"model_optimization_config(calibration, batch_size=4, calibset_size={calibset_size})")
+    if bias_correction:
+        # IBC: corrects the systematic error INT8 quantization introduces.
+        # Runs on CPU (slower, but the single biggest no-GPU accuracy win).
+        lines.append("post_quantization_optimization(bias_correction, policy=enabled)")
     # If optimize fails on the output range, add (per Hailo community):
     #   quantization_param([<cls convs>], force_range_out=[0.0, 1.0])
     lines.append(f'nms_postprocess("{nms_json.as_posix()}", meta_arch=yolov8, engine=cpu)')
@@ -143,6 +155,10 @@ def main():
     ap.add_argument("--score-th", type=float, default=0.2)
     ap.add_argument("--iou-th", type=float, default=0.7)
     ap.add_argument("--end-nodes", nargs="*", default=DEFAULT_END_NODES)
+    ap.add_argument("--calibset-size", type=int, default=256,
+                    help="calibration images used for INT8 stats (CPU-friendly; 64 is Hailo's low-effort default)")
+    ap.add_argument("--no-bias-correction", action="store_true",
+                    help="disable IBC (not recommended without a GPU; IBC is the main no-GPU accuracy win)")
     args = ap.parse_args()
 
     # Imported here so --help works without the DFC installed.
@@ -179,7 +195,8 @@ def main():
 
     # ---- 2. OPTIMIZE (quantize to INT8) ----
     print("\n[2/3] Optimizing / quantizing to INT8 (uses the calibration set)...")
-    runner.load_model_script(build_alls(nms_json, har_names))
+    runner.load_model_script(
+        build_alls(nms_json, har_names, args.calibset_size, not args.no_bias_correction))
     runner.optimize(calib)
 
     # ---- 3. COMPILE -> HEF ----

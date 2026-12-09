@@ -1,6 +1,6 @@
 // main.cpp - native Hailo-10H golf ball tracker.
 //
-//   libcamera -> resize 416 -> HailoRT (YOLOv8 + on-device NMS) -> tracker
+//   libcamera -> stretch 416 -> HailoRT (YOLOv8 + on-device NMS) -> tracker
 //   -> OpenCV draw (boxes/IDs/FPS/trails) -> display window | TCP H.264 stream
 //
 #include <atomic>
@@ -58,7 +58,16 @@ int main(int argc, char** argv) {
         while (!g_stop && !output->should_quit()) {
             if (!camera.get_frame(cap)) break;
 
-            // --- inference input: 416x416 RGB ---
+            // --- inference input: 416x416 STRETCHED RGB ---
+            // Match the proven GBT2 pipeline: resize the full 16:9 frame straight
+            // to 416x416 (aspect-distorting stretch, like Picamera2's lores +
+            // GStreamer videoscale). Letterboxing was tried but halved the ball's
+            // vertical resolution (balls landed in the middle ~234 of 416 rows),
+            // pushing small/distant balls under YOLOv8n's ~16px detection floor.
+            // The stretch keeps balls ~1.8x larger vertically; YOLO tolerates the
+            // mild ellipse distortion far better than the lost resolution.
+            // Detections come back normalised 0..1, already mapped to the full
+            // frame, so no coordinate remap is needed.
             cv::resize(cap, small, cv::Size(INFER_W, INFER_H));
             cv::cvtColor(small, small_rgb, cv::COLOR_BGR2RGB);
             if (!small_rgb.isContinuous()) small_rgb = small_rgb.clone();
