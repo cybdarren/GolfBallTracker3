@@ -290,7 +290,12 @@ if __name__ == "__main__":
 #        !mkdir -p /content/golf_ball_small
 #        !unzip -q /content/drive/MyDrive/Golf_Ball_Small.zip -d /content/golf_ball_small
 #
-# 6. Create the venv and install the DFC into it:
+# 6. Create the venv and install the DFC into it. Colab's default Python is
+#    3.13, which the DFC does NOT support (needs 3.10-3.12; scipy 1.12.0 has no
+#    3.13 wheels), so install Python 3.12 from deadsnakes first:
+#        !sudo add-apt-repository -y ppa:deadsnakes/ppa
+#        !sudo apt-get update -q
+#        !sudo apt-get install -y python3.12 python3.12-venv python3.12-dev
 #        !python3.12 -m venv /content/dfc_env
 #        !/content/dfc_env/bin/pip install -q --upgrade pip
 #        !/content/dfc_env/bin/pip install -q \
