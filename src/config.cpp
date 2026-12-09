@@ -30,7 +30,9 @@ static void usage() {
         "  --conf FLOAT      confidence threshold (default 0.35)\n"
         "  --classes INT     number of model classes (default 1)\n"
         "  --rotate          rotate image 180 degrees\n"
-        "  --cap-size WxH    camera capture size (default 1536x864)\n\n"
+        "  --cap-size WxH    camera capture size (default 1536x864)\n"
+        "  --cap-fps INT     pinned camera frame rate (default 30)\n"
+        "  --profile         print avg per-stage timings to stderr every 60 frames\n\n"
         "display options:\n"
         "  --display-size WxH  render (video) size (default 1280x720)\n"
         "  --trail SECS        trajectory trail seconds, 0=off, max 10 (default 0)\n"
@@ -67,7 +69,9 @@ bool parse_args(int argc, char** argv, Args& a) {
         else if (f == "--conf")         a.conf = std::atof(next("--conf").c_str());
         else if (f == "--classes")      a.num_classes = std::atoi(next("--classes").c_str());
         else if (f == "--rotate")       a.rotate = true;
+        else if (f == "--profile")      a.profile = true;
         else if (f == "--cap-size")     parse_size(next("--cap-size"), a.cap_w, a.cap_h);
+        else if (f == "--cap-fps")      a.cap_fps = std::atoi(next("--cap-fps").c_str());
         else if (f == "--display-size") parse_size(next("--display-size"), a.display_w, a.display_h);
         else if (f == "--trail")        a.trail = std::atof(next("--trail").c_str());
         else if (f == "--border")       a.border = true;

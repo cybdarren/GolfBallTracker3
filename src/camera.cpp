@@ -9,6 +9,9 @@
 #include <sys/mman.h>
 
 #include <libcamera/libcamera.h>
+#include <libcamera/base/span.h>
+#include <libcamera/control_ids.h>
+#include <libcamera/controls.h>
 
 // Pull in the libcamera symbols we use, but NOT libcamera::Camera - that would
 // make our own ::Camera class ambiguous. libcamera::Camera is spelled out
@@ -71,7 +74,8 @@ struct Camera::Impl {
     }
 };
 
-Camera::Camera(int req_width, int req_height) : p_(std::make_unique<Impl>()) {
+Camera::Camera(int req_width, int req_height, int fps) : p_(std::make_unique<Impl>()) {
+    if (fps < 1) fps = 30;
     p_->cm = std::make_unique<CameraManager>();
     if (p_->cm->start() != 0) throw std::runtime_error("CameraManager::start failed");
     if (p_->cm->cameras().empty()) throw std::runtime_error("no camera found (check ribbon cable)");
@@ -116,7 +120,18 @@ Camera::Camera(int req_width, int req_height) : p_(std::make_unique<Impl>()) {
 
     p_->cam->requestCompleted.connect(p_.get(), &Impl::requestComplete);
 
-    if (p_->cam->start() != 0) throw std::runtime_error("camera start failed");
+    // Pin the frame rate. FrameDurationLimits is [min, max] frame duration in
+    // microseconds; setting both to 1e6/fps forces a constant interval. This
+    // stops auto-exposure from stretching the frame duration (and thus dropping
+    // fps) to brighten a dim scene - AE must instead cap exposure to fit the
+    // interval and raise gain. Fixes the ~19fps-indoors capture bottleneck and
+    // reduces motion blur on moving balls.
+    const int64_t frame_us = 1000000 / fps;
+    libcamera::ControlList ctrls(p_->cam->controls());
+    ctrls.set(libcamera::controls::FrameDurationLimits,
+              {frame_us, frame_us});   // std::initializer_list overload
+
+    if (p_->cam->start(&ctrls) != 0) throw std::runtime_error("camera start failed");
     for (auto& r : p_->requests) p_->cam->queueRequest(r.get());
 }
 

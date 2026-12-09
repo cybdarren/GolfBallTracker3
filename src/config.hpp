@@ -14,9 +14,11 @@ struct Args {
     float       conf      = 0.35f;        // detection confidence threshold
     bool        rotate    = false;        // rotate 180 (upside-down camera)
     int         num_classes = 1;
+    bool        profile   = false;        // print per-stage timings to stderr
 
     // camera capture size (fed to libcamera, then resized to INFER_WxINFER_H)
     int cap_w = 1536, cap_h = 864;
+    int cap_fps = 30;                     // pinned sensor frame rate
 
     // display subcommand
     float trail     = 0.0f;               // trail seconds, 0=off, max 10

@@ -33,7 +33,7 @@ int main(int argc, char** argv) {
 
     try {
         HailoInfer infer(args.hef, args.num_classes);
-        Camera camera(args.cap_w, args.cap_h);
+        Camera camera(args.cap_w, args.cap_h, args.cap_fps);
         Tracker tracker;
         Drawer drawer(args.label, args.rotate, args.trail);
 
@@ -55,8 +55,21 @@ int main(int argc, char** argv) {
         cv::Mat cap, small, small_rgb, outf;
         auto prev = std::chrono::steady_clock::now();
 
+        // --profile: accumulate per-stage wall-clock, report the average every
+        // PROF_N frames. Shows which stage caps throughput (capture / resize /
+        // infer / track / draw / output) so we optimise the real bottleneck.
+        using clk = std::chrono::steady_clock;
+        auto ms = [](clk::time_point a, clk::time_point b) {
+            return std::chrono::duration<double, std::milli>(b - a).count();
+        };
+        constexpr int PROF_N = 60;
+        int    prof_n = 0;
+        double sum_cap = 0, sum_pre = 0, sum_inf = 0, sum_trk = 0, sum_draw = 0, sum_out = 0;
+
         while (!g_stop && !output->should_quit()) {
+            auto t0 = clk::now();
             if (!camera.get_frame(cap)) break;
+            auto t_cap = clk::now();
 
             // --- inference input: 416x416 STRETCHED RGB ---
             // Match the proven GBT2 pipeline: resize the full 16:9 frame straight
@@ -71,9 +84,13 @@ int main(int argc, char** argv) {
             cv::resize(cap, small, cv::Size(INFER_W, INFER_H));
             cv::cvtColor(small, small_rgb, cv::COLOR_BGR2RGB);
             if (!small_rgb.isContinuous()) small_rgb = small_rgb.clone();
+            auto t_pre = clk::now();
 
             std::vector<Detection> dets = infer.infer(small_rgb.data, args.conf);
+            auto t_inf = clk::now();
+
             std::vector<Track> tracks = tracker.update(dets);
+            auto t_trk = clk::now();
 
             // --- build output frame & annotate ---
             cv::resize(cap, outf, cv::Size(args.out_w, args.out_h));
@@ -84,7 +101,33 @@ int main(int argc, char** argv) {
             float fps = dt > 1e-6f ? 1.0f / dt : 0.0f;
 
             drawer.draw(outf, tracks, fps);
+            auto t_draw = clk::now();
+
             output->on_frame(outf);
+            auto t_out = clk::now();
+
+            if (args.profile) {
+                sum_cap  += ms(t0,     t_cap);
+                sum_pre  += ms(t_cap,  t_pre);
+                sum_inf  += ms(t_pre,  t_inf);
+                sum_trk  += ms(t_inf,  t_trk);
+                sum_draw += ms(t_trk,  t_draw);
+                sum_out  += ms(t_draw, t_out);
+                if (++prof_n >= PROF_N) {
+                    const double n = prof_n;
+                    const double tot = (sum_cap + sum_pre + sum_inf + sum_trk +
+                                        sum_draw + sum_out) / n;
+                    std::fprintf(stderr,
+                        "[profile avg over %d frames] capture=%.1f resize=%.1f "
+                        "infer=%.1f track=%.2f draw=%.1f output=%.1f "
+                        "total=%.1f ms (%.1f fps)\n",
+                        prof_n, sum_cap / n, sum_pre / n, sum_inf / n,
+                        sum_trk / n, sum_draw / n, sum_out / n,
+                        tot, tot > 0 ? 1000.0 / tot : 0.0);
+                    prof_n = 0;
+                    sum_cap = sum_pre = sum_inf = sum_trk = sum_draw = sum_out = 0;
+                }
+            }
         }
 
         camera.stop();

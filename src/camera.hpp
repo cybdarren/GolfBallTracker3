@@ -5,9 +5,11 @@
 
 class Camera {
 public:
-    // Requests a capture stream of the given size. Actual size may be adjusted
-    // by libcamera validation (query with width()/height()).
-    Camera(int req_width, int req_height);
+    // Requests a capture stream of the given size, pinned to `fps` frames/sec.
+    // Actual size may be adjusted by libcamera validation (query with
+    // width()/height()). Pinning fps caps auto-exposure so the sensor can't
+    // drop below the target rate in dim light (it raises gain instead).
+    Camera(int req_width, int req_height, int fps = 30);
     ~Camera();
 
     Camera(const Camera&) = delete;
