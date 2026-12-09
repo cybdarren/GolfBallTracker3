@@ -34,7 +34,7 @@ int main(int argc, char** argv) {
     try {
         HailoInfer infer(args.hef, args.num_classes);
         Camera camera(args.cap_w, args.cap_h, args.cap_fps);
-        Tracker tracker;
+        Tracker tracker(0.3f, args.track_age, 2, args.revive_age);
         Drawer drawer(args.label, args.rotate, args.trail);
 
         std::unique_ptr<Output> output;

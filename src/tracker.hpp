@@ -12,7 +12,11 @@ struct Track {
 
 class Tracker {
 public:
-    Tracker(float iou_th = 0.3f, int max_age = 15, int min_hits = 2);
+    // max_age   : frames a lost track keeps coasting and is still drawn.
+    // revive_age : frames a lost track is remembered (dormant, not drawn) so a
+    //              ball reappearing in the same spot is re-identified (same ID).
+    Tracker(float iou_th = 0.3f, int max_age = 15, int min_hits = 2,
+            int revive_age = 90);
 
     // Feed this frame's detections; returns the tracks matched this frame.
     std::vector<Track> update(const std::vector<Detection>& dets);
@@ -31,4 +35,5 @@ private:
     float iou_th_;
     int   max_age_;
     int   min_hits_;
+    int   revive_age_;
 };

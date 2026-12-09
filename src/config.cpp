@@ -32,6 +32,8 @@ static void usage() {
         "  --rotate          rotate image 180 degrees\n"
         "  --cap-size WxH    camera capture size (default 1536x864)\n"
         "  --cap-fps INT     pinned camera frame rate (default 30)\n"
+        "  --track-age INT   frames a ball stays drawn/coasting through missed detections (default 15)\n"
+        "  --revive-age INT  frames a lost ball is remembered for same-spot re-ID (default 90)\n"
         "  --profile         print avg per-stage timings to stderr every 60 frames\n\n"
         "display options:\n"
         "  --display-size WxH  render (video) size (default 1280x720)\n"
@@ -72,6 +74,8 @@ bool parse_args(int argc, char** argv, Args& a) {
         else if (f == "--profile")      a.profile = true;
         else if (f == "--cap-size")     parse_size(next("--cap-size"), a.cap_w, a.cap_h);
         else if (f == "--cap-fps")      a.cap_fps = std::atoi(next("--cap-fps").c_str());
+        else if (f == "--track-age")    a.track_age = std::atoi(next("--track-age").c_str());
+        else if (f == "--revive-age")   a.revive_age = std::atoi(next("--revive-age").c_str());
         else if (f == "--display-size") parse_size(next("--display-size"), a.display_w, a.display_h);
         else if (f == "--trail")        a.trail = std::atof(next("--trail").c_str());
         else if (f == "--border")       a.border = true;
@@ -85,6 +89,8 @@ bool parse_args(int argc, char** argv, Args& a) {
 
     if (a.trail < 0) a.trail = 0;
     if (a.trail > 10) a.trail = 10;
+    if (a.track_age < 1) a.track_age = 1;
+    if (a.revive_age < a.track_age) a.revive_age = a.track_age;
     if (a.mode == Mode::Display) { a.out_w = a.display_w; a.out_h = a.display_h; }
     else                         { a.out_w = a.stream_w;  a.out_h = a.stream_h;  }
 

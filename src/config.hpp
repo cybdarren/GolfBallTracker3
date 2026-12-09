@@ -15,6 +15,10 @@ struct Args {
     bool        rotate    = false;        // rotate 180 (upside-down camera)
     int         num_classes = 1;
     bool        profile   = false;        // print per-stage timings to stderr
+    int         track_age = 15;           // frames a track survives (and keeps
+                                          // coasting/visible) without a detection
+    int         revive_age = 90;          // frames a lost track is remembered
+                                          // (dormant) for same-spot re-ID
 
     // camera capture size (fed to libcamera, then resized to INFER_WxINFER_H)
     int cap_w = 1536, cap_h = 864;
