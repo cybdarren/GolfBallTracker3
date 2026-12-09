@@ -52,6 +52,7 @@ def drive_mounted() -> bool:
 
 
 def setup_dataset():
+    global VOC_XML_DIR, VOC_IMAGES_DIR
     if drive_mounted():
         print("Google Drive already mounted.")
     else:
@@ -84,8 +85,29 @@ def setup_dataset():
         n = len(list(Path(VOC_XML_DIR).glob("*.xml")))
         print(f"Dataset already unpacked ({n} annotations). Skipping unzip.")
         return
-    print(f"Unzipping {DRIVE_ZIP} -> {DATASET_ROOT} ...")
-    subprocess.check_call(["unzip", "-q", DRIVE_ZIP, "-d", DATASET_ROOT])
+    # Extract into the PARENT dir. The zip unpacks to Golf_Ball_Small/{Annotations,
+    # JPEGImages}, so extracting into /content/golf_ball_small yields
+    # /content/golf_ball_small/Golf_Ball_Small/... == DATASET_ROOT. Extracting
+    # into DATASET_ROOT itself would double-nest (and unzip -d can't create
+    # missing parent dirs, which is the "No such file or directory" error).
+    extract_dir = Path(DATASET_ROOT).parent
+    extract_dir.mkdir(parents=True, exist_ok=True)
+    print(f"Unzipping {DRIVE_ZIP} -> {extract_dir} ...")
+    subprocess.check_call(["unzip", "-q", DRIVE_ZIP, "-d", str(extract_dir)])
+
+    # Be robust to a zip with or without the Golf_Ball_Small/ wrapper folder:
+    # locate the real Annotations dir and repoint the paths at it.
+    if not Path(VOC_XML_DIR).exists():
+        found = next((p for p in extract_dir.rglob("Annotations") if p.is_dir()), None)
+        if found is None:
+            raise SystemExit(
+                f"Could not find an 'Annotations' folder under {extract_dir} after "
+                "unzip. Check that Golf_Ball_Small.zip contains Annotations/ and "
+                "JPEGImages/."
+            )
+        VOC_XML_DIR = str(found)
+        VOC_IMAGES_DIR = str(found.parent / "JPEGImages")
+        print(f"Found dataset at: {found.parent}")
     n = len(list(Path(VOC_XML_DIR).glob("*.xml")))
     print(f"Unzipped OK - {n} annotations found.")
 

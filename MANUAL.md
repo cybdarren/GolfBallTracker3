@@ -199,13 +199,46 @@ does **not** run on the Pi or on the Colab GPU box. Use **WSL2 (Ubuntu 22.04,
 Python 3.10–3.12)**.
 
 ### 7.1 Set up the DFC environment (once)
+
+> **Python version matters.** DFC 5.5.0 supports **Python 3.10–3.12 only**. If
+> your distro's default `python3` is newer (e.g. 3.13/3.14), pip can't find
+> prebuilt wheels for the DFC's pinned deps (`scipy==1.12.0`, `pydantic-core`,
+> …) and tries to compile them from source — which fails (the
+> `ERROR: Dependency "OpenBLAS" not found` / scipy build error). The cure is to
+> build the venv with Python 3.12, **not** to install OpenBLAS.
+
+Check your default first:
 ```bash
-sudo apt-get install -y python3-venv python3-dev
-python3 -m venv ~/hailo_dfc
-source ~/hailo_dfc/bin/activate
-pip install "Hailo Components/hailo_dataflow_compiler-5.5.0-py3-none-linux_x86_64.whl"
-pip install numpy opencv-python
+python3 --version        # if this is 3.10, 3.11 or 3.12 you can skip the PPA step
 ```
+
+Install Python 3.12 if you don't already have it (Ubuntu via the deadsnakes PPA):
+```bash
+sudo add-apt-repository -y ppa:deadsnakes/ppa
+sudo apt-get update
+sudo apt-get install -y python3.12 python3.12-venv python3.12-dev
+```
+
+Create the venv **with Python 3.12 explicitly**, then install the DFC:
+```bash
+python3.12 -m venv ~/hailo_dfc
+source ~/hailo_dfc/bin/activate
+python --version                      # must print Python 3.12.x
+pip install --upgrade pip
+pip install "Hailo Components/hailo_dataflow_compiler-5.5.0-py3-none-linux_x86_64.whl"
+# The DFC pins numpy==1.26.4 (scipy/tensorflow in the wheel need numpy 1.x).
+# Pin both here so pip can't pull numpy 2.x and break the DFC. Use the
+# headless OpenCV build — make_calib_set.py only reads/resizes images, no GUI.
+pip install "numpy==1.26.4" "opencv-python-headless==4.10.0.84"
+```
+Verify nothing clobbered the numpy pin:
+```bash
+python -c "import numpy, cv2; print('numpy', numpy.__version__, '| cv2', cv2.__version__)"
+# expect: numpy 1.26.4 | cv2 4.10.0
+```
+If `python --version` inside the venv shows anything other than 3.12.x, delete
+it (`rm -rf ~/hailo_dfc`) and recreate it with `python3.12 -m venv` before
+installing. If numpy shows 2.x, rerun the pinned `pip install` line above.
 
 ### 7.2 Build the calibration set
 ```bash
