@@ -10,7 +10,19 @@
 
 #include <libcamera/libcamera.h>
 
-using namespace libcamera;
+// Pull in the libcamera symbols we use, but NOT libcamera::Camera - that would
+// make our own ::Camera class ambiguous. libcamera::Camera is spelled out
+// explicitly where needed (e.g. the shared_ptr below).
+using libcamera::CameraManager;
+using libcamera::CameraConfiguration;
+using libcamera::StreamConfiguration;
+using libcamera::StreamRole;
+using libcamera::Stream;
+using libcamera::FrameBufferAllocator;
+using libcamera::FrameBuffer;
+using libcamera::Request;
+using libcamera::Size;
+namespace formats = libcamera::formats;
 
 // NOTE ON COLOUR ORDER
 // libcamera's formats::RGB888 stores bytes in memory as B, G, R, which maps

@@ -320,13 +320,24 @@ cd ~/golf_ball_tracker && bash scripts/build_on_pi.sh
 SSH into the Pi and run the binary. Two subcommands: `display` and `stream`.
 
 ### 9.1 HDMI display
+Display mode renders an OpenCV (Qt/**xcb**) window, so it needs a graphical
+session on the Pi's HDMI output (boot to desktop). The Qt **wayland** plugin is
+not installed, so X11 apps go through **XWayland** at `DISPLAY=:0`. When you run
+over SSH you must point the app at that local display:
+```bash
+DISPLAY=:0 QT_QPA_PLATFORM=xcb ~/golf_ball_tracker/build/golf_ball_tracker display --trail 5
+```
+Without `DISPLAY=:0` you get `qt.qpa.xcb: could not connect to display`. If it
+still can't connect, authorize X once from the Pi's own desktop terminal:
+`xhost +SI:localuser:pi`. Other examples (prepend the same `DISPLAY=:0
+QT_QPA_PLATFORM=xcb` when over SSH):
 ```bash
 ~/golf_ball_tracker/build/golf_ball_tracker display
-~/golf_ball_tracker/build/golf_ball_tracker display --trail 5
 ~/golf_ball_tracker/build/golf_ball_tracker display --rotate      # upside-down camera
 ~/golf_ball_tracker/build/golf_ball_tracker display --border --trail 5   # grass surround
 ```
-Press **Q** / **Esc** in the window, or **Ctrl+C**, to quit.
+Press **Q** / **Esc** in the window, or **Ctrl+C**, to quit. No monitor on the
+Pi? Use **stream** mode (9.2) instead — it needs no display.
 
 **Grass border** (`--border`): the video (`--display-size`, default 1280×720)
 is composited into the transparent centre of

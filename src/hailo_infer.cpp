@@ -65,9 +65,10 @@ HailoInfer::HailoInfer(const std::string& hef_path, int num_classes)
     p_->model->set_batch_size(1);
 
     // Feed raw uint8 frames; the model normalises on-chip (see nms.alls).
-    check(p_->model->input()->set_format_type(HAILO_FORMAT_TYPE_UINT8), "set input format");
+    // set_format_type returns void in HailoRT 5.x - call directly, don't check().
+    p_->model->input()->set_format_type(HAILO_FORMAT_TYPE_UINT8);
     // NMS detections come back as float32.
-    check(p_->model->output()->set_format_type(HAILO_FORMAT_TYPE_FLOAT32), "set output format");
+    p_->model->output()->set_format_type(HAILO_FORMAT_TYPE_FLOAT32);
 
     p_->input_name   = p_->model->input()->name();
     p_->output_name  = p_->model->output()->name();

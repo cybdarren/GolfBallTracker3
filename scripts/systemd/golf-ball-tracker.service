@@ -5,12 +5,14 @@ After=graphical-session.target
 [Service]
 Type=simple
 WorkingDirectory=/home/pi
-# Display mode needs the Wayland compositor. For stream mode these are harmless.
-Environment=WAYLAND_DISPLAY=wayland-0
+# Display mode renders through OpenCV's Qt (xcb/X11). On the Pi's Wayland
+# desktop, X11 apps go through XWayland at DISPLAY=:0 (the Qt wayland plugin is
+# not installed). For stream mode these are harmless.
+Environment=DISPLAY=:0
 Environment=XDG_RUNTIME_DIR=/run/user/1000
-Environment=QT_QPA_PLATFORM=wayland
-# Wait up to 30 s for the Wayland socket (only matters for display mode).
-ExecStartPre=/bin/bash -c 'for i in $(seq 30); do [ -S /run/user/1000/wayland-0 ] && exit 0; sleep 1; done; exit 0'
+Environment=QT_QPA_PLATFORM=xcb
+# Wait up to 30 s for the X (XWayland) socket (only matters for display mode).
+ExecStartPre=/bin/bash -c 'for i in $(seq 30); do [ -S /tmp/.X11-unix/X0 ] && exit 0; sleep 1; done; exit 0'
 # Edit the mode/flags here (display | stream ...). See MANUAL.md section 10.
 ExecStart=/home/pi/golf_ball_tracker/build/golf_ball_tracker display --trail 10
 Restart=on-failure
