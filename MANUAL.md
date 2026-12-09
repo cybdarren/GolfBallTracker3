@@ -256,7 +256,11 @@ python3 compile/compile_hef.py --onnx best.onnx --calib compile/calib_set.npy --
    the Hailo NMS postprocess can do the box decode + NMS.
    `hailo parser onnx best.onnx --hw-arch hailo10h --end-node-names <...>`
 2. **Optimize/quantize** to INT8 using the calibration set, applying a model
-   script that normalises `0–255` on-chip and adds `nms_postprocess(meta_arch=yolov8)`.
+   script that normalises `0–255` on-chip, re-adds `sigmoid` on the three class
+   convs (the ONNX is cut before the Detect sigmoid), and runs
+   `nms_postprocess(meta_arch=yolov8)`. The script first reads the parsed HAR to
+   discover each head conv's real layer name and writes a full `nms_config.json`
+   with the `bbox_decoders` block the DFC requires (reg/cls layer per stride).
    `hailo optimize best.har --hw-arch hailo10h --calib-set-path calib_set.npy --model-script nms.alls`
 3. **Compile** → HEF.
    `hailo compile best_optimized.har --hw-arch hailo10h --output-hef-path best.hef`

@@ -47,10 +47,64 @@ DEFAULT_END_NODES = [
 ]
 
 
-def write_nms_config(path: Path, classes: int, score_th: float, iou_th: float):
-    """Write a Hailo YOLOv8 NMS postprocess config (same shape as the file the
-    Ultralytics 'hailo' export emits). Deployed to the Pi as nms_config.json."""
-    cfg = {
+def _hn_layers(runner) -> dict:
+    """Return the parsed network's layer dict ({har_layer_name: {...}})."""
+    hn = None
+    for attr in ("get_hn_dict", "get_hn"):
+        fn = getattr(runner, attr, None)
+        if fn is not None:
+            hn = fn()
+            break
+    if hn is None:
+        raise SystemExit("Could not read the parsed network (no get_hn/get_hn_dict).")
+    if isinstance(hn, str):
+        hn = json.loads(hn)
+    if not isinstance(hn, dict) or "layers" not in hn:
+        raise SystemExit(f"Unexpected HN format from runner: {type(hn)}")
+    return hn["layers"]
+
+
+def map_end_nodes_to_har(runner, onnx_end_nodes):
+    """Map each ONNX end-node (conv) to its HAR layer name via `original_names`.
+
+    YOLOv8 head, in the order we pass end nodes:
+        cv2.0 cv3.0  cv2.1 cv3.1  cv2.2 cv3.2
+      = reg8  cls8   reg16 cls16  reg32 cls32
+    cv2.* = box regression (DFL, 64ch), cv3.* = class scores; the .0/.1/.2
+    feature levels are strides 8/16/32. Returns the six HAR names in that order.
+    """
+    layers = _hn_layers(runner)
+    onnx_to_har = {}
+    for har_name, spec in layers.items():
+        for orig in (spec.get("original_names") or []):
+            onnx_to_har[orig] = har_name
+    har = []
+    for node in onnx_end_nodes:
+        if node not in onnx_to_har:
+            raise SystemExit(
+                f"ONNX end-node '{node}' has no HAR layer. Discovered HAR output "
+                f"layers: {sorted(onnx_to_har)}\n"
+                "Check --end-nodes order: cv2.0 cv3.0 cv2.1 cv3.1 cv2.2 cv3.2."
+            )
+        har.append(onnx_to_har[node])
+    return har  # [reg8, cls8, reg16, cls16, reg32, cls32]
+
+
+def build_nms_config(har_names, classes: int, score_th: float, iou_th: float):
+    """Full Hailo YOLOv8 NMS config, including the bbox_decoders block the DFC
+    requires (reg_layer/cls_layer are HAR layer names, discovered per-model)."""
+    strides = [8, 16, 32]
+    decoders = []
+    for i, stride in enumerate(strides):
+        reg_full, cls_full = har_names[2 * i], har_names[2 * i + 1]
+        num = "".join(ch for ch in reg_full.rsplit("/", 1)[-1] if ch.isdigit())
+        decoders.append({
+            "name": f"{reg_full.rsplit('/', 1)[0]}/bbox_decoder{num}",
+            "stride": stride,
+            "reg_layer": reg_full,
+            "cls_layer": cls_full,
+        })
+    return {
         "nms_scores_th": score_th,
         "nms_iou_th": iou_th,
         "image_dims": [IMGSZ, IMGSZ],
@@ -59,19 +113,23 @@ def write_nms_config(path: Path, classes: int, score_th: float, iou_th: float):
         "regression_length": 16,
         "background_removal": False,
         "background_removal_index": 0,
+        "bbox_decoders": decoders,
     }
-    path.write_text(json.dumps(cfg, indent=2))
-    print(f"Wrote {path}")
-    return cfg
 
 
-def build_alls(nms_json: Path) -> str:
-    """Model script: raw uint8 0-255 input normalised on-chip, plus the YOLOv8
-    NMS postprocess. The normalization lets the C++ app feed raw uint8 frames."""
-    return (
-        f"normalization1 = normalization([0.0, 0.0, 0.0], [255.0, 255.0, 255.0])\n"
-        f'nms_postprocess("{nms_json.as_posix()}", meta_arch=yolov8, engine=cpu)\n'
-    )
+def build_alls(nms_json: Path, har_names) -> str:
+    """Model script: raw uint8 0-255 normalised on-chip; sigmoid re-added on the
+    three class convs (the ONNX was cut before the Detect sigmoid); YOLOv8 NMS.
+    change_output_activation uses the SHORT layer name (no network prefix)."""
+    cls_short = [har_names[1].split("/", 1)[-1],   # cls8
+                 har_names[3].split("/", 1)[-1],   # cls16
+                 har_names[5].split("/", 1)[-1]]   # cls32
+    lines = ["normalization1 = normalization([0.0, 0.0, 0.0], [255.0, 255.0, 255.0])"]
+    lines += [f"change_output_activation({name}, sigmoid)" for name in cls_short]
+    # If optimize fails on the output range, add (per Hailo community):
+    #   quantization_param([<cls convs>], force_range_out=[0.0, 1.0])
+    lines.append(f'nms_postprocess("{nms_json.as_posix()}", meta_arch=yolov8, engine=cpu)')
+    return "\n".join(lines) + "\n"
 
 
 def main():
@@ -97,7 +155,6 @@ def main():
         "calib must be (N, 416, 416, 3) uint8 NHWC"
 
     nms_json = Path(args.out).with_name("nms_config.json")
-    write_nms_config(nms_json, args.classes, args.score_th, args.iou_th)
 
     runner = ClientRunner(hw_arch=HW_ARCH)
 
@@ -110,9 +167,19 @@ def main():
         net_input_shapes={"images": [1, 3, IMGSZ, IMGSZ]},
     )
 
+    # Discover the HAR layer names for the 6 head convs (model-specific) and
+    # write the full NMS config (with bbox_decoders) + the model script.
+    har_names = map_end_nodes_to_har(runner, args.end_nodes)
+    print("HAR head layers (reg8,cls8,reg16,cls16,reg32,cls32):")
+    for n in har_names:
+        print(f"    {n}")
+    cfg = build_nms_config(har_names, args.classes, args.score_th, args.iou_th)
+    nms_json.write_text(json.dumps(cfg, indent=2))
+    print(f"Wrote {nms_json}")
+
     # ---- 2. OPTIMIZE (quantize to INT8) ----
     print("\n[2/3] Optimizing / quantizing to INT8 (uses the calibration set)...")
-    runner.load_model_script(build_alls(nms_json))
+    runner.load_model_script(build_alls(nms_json, har_names))
     runner.optimize(calib)
 
     # ---- 3. COMPILE -> HEF ----
