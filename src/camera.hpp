@@ -9,7 +9,12 @@ public:
     // Actual size may be adjusted by libcamera validation (query with
     // width()/height()). Pinning fps caps auto-exposure so the sensor can't
     // drop below the target rate in dim light (it raises gain instead).
-    Camera(int req_width, int req_height, int fps = 30);
+    // ev        : exposure compensation in stops (negative = darker; tames
+    //             blown specular highlights/glare). 0 = no compensation.
+    // contrast  : 1.0 = normal (libcamera default), >1 harder, <1 softer.
+    // brightness: 0.0 = normal (range -1..1).
+    Camera(int req_width, int req_height, int fps = 30,
+           float ev = -1.0f, float contrast = 1.0f, float brightness = 0.0f);
     ~Camera();
 
     Camera(const Camera&) = delete;

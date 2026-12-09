@@ -32,6 +32,10 @@ static void usage() {
         "  --rotate          rotate image 180 degrees\n"
         "  --cap-size WxH    camera capture size (default 1536x864)\n"
         "  --cap-fps INT     pinned camera frame rate (default 30)\n"
+        "  --ev FLOAT        exposure compensation in stops, negative=darker (default -1)\n"
+        "                    -1 to -2 tames white glare/specular highlights; 0 disables\n"
+        "  --contrast FLOAT  contrast, 1.0=normal (default 1.0)\n"
+        "  --brightness FLOAT  brightness -1..1, 0=normal (default 0)\n"
         "  --track-age INT   frames a ball stays drawn/coasting through missed detections (default 15)\n"
         "  --revive-age INT  frames a lost ball is remembered for same-spot re-ID (default 90)\n"
         "  --profile         print avg per-stage timings to stderr every 60 frames\n\n"
@@ -74,6 +78,9 @@ bool parse_args(int argc, char** argv, Args& a) {
         else if (f == "--profile")      a.profile = true;
         else if (f == "--cap-size")     parse_size(next("--cap-size"), a.cap_w, a.cap_h);
         else if (f == "--cap-fps")      a.cap_fps = std::atoi(next("--cap-fps").c_str());
+        else if (f == "--ev")           a.ev = std::atof(next("--ev").c_str());
+        else if (f == "--contrast")     a.contrast = std::atof(next("--contrast").c_str());
+        else if (f == "--brightness")   a.brightness = std::atof(next("--brightness").c_str());
         else if (f == "--track-age")    a.track_age = std::atoi(next("--track-age").c_str());
         else if (f == "--revive-age")   a.revive_age = std::atoi(next("--revive-age").c_str());
         else if (f == "--display-size") parse_size(next("--display-size"), a.display_w, a.display_h);

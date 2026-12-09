@@ -23,6 +23,10 @@ struct Args {
     // camera capture size (fed to libcamera, then resized to INFER_WxINFER_H)
     int cap_w = 1536, cap_h = 864;
     int cap_fps = 30;                     // pinned sensor frame rate
+    float ev = -1.0f;                     // exposure compensation (stops), -=darker
+                                          // default -1 tames office-light glare
+    float contrast = 1.0f;                // 1.0 = libcamera default
+    float brightness = 0.0f;              // 0.0 = libcamera default (-1..1)
 
     // display subcommand
     float trail     = 0.0f;               // trail seconds, 0=off, max 10

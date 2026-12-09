@@ -74,7 +74,9 @@ struct Camera::Impl {
     }
 };
 
-Camera::Camera(int req_width, int req_height, int fps) : p_(std::make_unique<Impl>()) {
+Camera::Camera(int req_width, int req_height, int fps,
+               float ev, float contrast, float brightness)
+    : p_(std::make_unique<Impl>()) {
     if (fps < 1) fps = 30;
     p_->cm = std::make_unique<CameraManager>();
     if (p_->cm->start() != 0) throw std::runtime_error("CameraManager::start failed");
@@ -130,6 +132,14 @@ Camera::Camera(int req_width, int req_height, int fps) : p_(std::make_unique<Imp
     libcamera::ControlList ctrls(p_->cam->controls());
     ctrls.set(libcamera::controls::FrameDurationLimits,
               {frame_us, frame_us});   // std::initializer_list overload
+
+    // Image controls. ExposureValue is EV compensation in stops applied on top
+    // of auto-exposure: negative underexposes, shrinking/darkening the blown
+    // specular highlight on a glossy ball under office lights. Contrast and
+    // Brightness are passed through at their libcamera defaults unless changed.
+    ctrls.set(libcamera::controls::ExposureValue, ev);
+    ctrls.set(libcamera::controls::Contrast, contrast);
+    ctrls.set(libcamera::controls::Brightness, brightness);
 
     if (p_->cam->start(&ctrls) != 0) throw std::runtime_error("camera start failed");
     for (auto& r : p_->requests) p_->cam->queueRequest(r.get());
