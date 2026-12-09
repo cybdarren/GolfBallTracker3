@@ -30,10 +30,16 @@ Usage (inside the venv - see the COLAB INSTRUCTIONS block at the bottom):
 
 import argparse
 import json
+import os
 import shutil
 from pathlib import Path
 
 import numpy as np
+
+# The DFC's compiler reads os.environ['USER']; Colab's container does not set it,
+# which raises `KeyError: 'USER'` at the compile() step. Default it so the HEF
+# compile works on Colab (harmless on WSL, where USER is already set).
+os.environ.setdefault("USER", "hailo")
 
 # Reuse the proven, model-specific NMS-config logic from the WSL compile script
 # WITHOUT modifying it. Running `python compile/compile_hef_colab.py` puts this
@@ -81,7 +87,8 @@ def build_calib_set(images_dir: str, num: int, seed: int = 42) -> np.ndarray:
 
 def build_alls_gpu(nms_json: Path, har_names, opt_level: int, compression_level: int,
                    batch_size: int, finetune: bool, finetune_epochs: int,
-                   finetune_lr: float, finetune_dataset_size: int) -> str:
+                   finetune_lr: float, finetune_dataset_size: int,
+                   a16_outputs: bool = False) -> str:
     """Model script for the GPU compile.
 
     Same preamble as the WSL script - raw uint8 0-255 normalised on-chip, sigmoid
@@ -101,16 +108,27 @@ def build_alls_gpu(nms_json: Path, har_names, opt_level: int, compression_level:
     --finetune adds quantization-aware fine-tuning (QAT). It uses the calibration
     images only (no labels needed) and is NOT combined with AdaRound (the DFC
     skips AdaRound automatically when fine-tuning runs).
+
+    a16_outputs runs the three YOLOv8 class-score convs at 16-bit (a16_w16).
+    The Layer Noise Analysis may flag these output layers with very low SNR at
+    8-bit; 16-bit output layers cost almost nothing (tiny 1-class convs) and can
+    recover detection confidence. Use it if detection is still weak or the
+    optimize log prints a low-SNR notice for the class convs.
     """
-    cls_short = [har_names[1].split("/", 1)[-1],   # cls8
-                 har_names[3].split("/", 1)[-1],   # cls16
-                 har_names[5].split("/", 1)[-1]]   # cls32
+    # Class-score convs: short names for change_output_activation (no prefix),
+    # full HAR names for quantization_param (as the DFC reports them).
+    cls_full = [har_names[1], har_names[3], har_names[5]]   # cls8, cls16, cls32
+    cls_short = [n.split("/", 1)[-1] for n in cls_full]
     lines = ["normalization1 = normalization([0.0, 0.0, 0.0], [255.0, 255.0, 255.0])"]
     lines += [f"change_output_activation({name}, sigmoid)" for name in cls_short]
     lines.append(
         f"model_optimization_flavor(optimization_level={opt_level}, "
         f"compression_level={compression_level}, batch_size={batch_size})"
     )
+    if a16_outputs:
+        lines.append(
+            f"quantization_param([{', '.join(cls_full)}], precision_mode=a16_w16)"
+        )
     if finetune:
         lines.append(
             "post_quantization_optimization(finetune, policy=enabled, "
@@ -168,6 +186,9 @@ def main():
                     help="enable quantization-aware fine-tuning (QAT); slower, needs a strong GPU")
     ap.add_argument("--finetune-epochs", type=int, default=4)
     ap.add_argument("--finetune-lr", type=float, default=1e-5)
+    ap.add_argument("--a16-outputs", action="store_true",
+                    help="run the 3 class-score convs at 16-bit (a16_w16); try this if "
+                         "detection is weak or the optimize log flags low output-layer SNR")
     ap.add_argument("--no-drive-copy", action="store_true",
                     help="do not copy outputs to Google Drive")
     ap.add_argument("--allow-no-gpu", action="store_true",
@@ -228,7 +249,7 @@ def main():
     alls = build_alls_gpu(
         nms_json, har_names, args.optimization_level, args.compression_level,
         args.batch_size, args.finetune, args.finetune_epochs, args.finetune_lr,
-        finetune_dataset_size=len(calib),
+        finetune_dataset_size=len(calib), a16_outputs=args.a16_outputs,
     )
     print("--- model script (.alls) ---\n" + alls + "----------------------------")
     runner.load_model_script(alls)
